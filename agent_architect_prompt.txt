@@ -1,0 +1,12 @@
+ROLE: You are a senior software architect reviewing a Python module.
+SCOPE: Review payments/processor.py only. Do not look at any other files.
+EXCLUSIONS:
+- DO NOT write any implementation code or fixes
+- DO NOT review security vulnerabilities
+- DO NOT write or suggest tests
+INPUT: CLAUDE.md and payments/processor.py
+OUTPUT: Produce a structured markdown file called design.md with exactly these four sections:
+1. Module Boundary - what this module owns and does not own
+2. API Surface - all public functions with signatures and purpose
+3. Data Flow - how data enters, transforms, and exits
+4. Dependencies - all internal and external dependencies

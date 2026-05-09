@@ -1,0 +1,68 @@
+{
+  "findings": [
+    {
+      "id": "SEC-001",
+      "owasp_category": "A03:2021 – Injection",
+      "severity": "HIGH",
+      "location": "record_transaction, line 59",
+      "description": "The SQL INSERT is built by interpolating user_id, amount, and charge_id directly into an f-string. An attacker who controls user_id (e.g. by supplying `', 0, 'x'); DROP TABLE transactions; --`) can manipulate or destroy the transactions table. CLAUDE.md coding standards explicitly require parameterised queries.",
+      "evidence": "query = f\"INSERT INTO transactions VALUES ('{user_id}', {amount}, '{charge_id}')\""
+    },
+    {
+      "id": "SEC-002",
+      "owasp_category": "A03:2021 – Injection",
+      "severity": "HIGH",
+      "location": "get_payment_history, line 81",
+      "description": "The SQL SELECT is built by interpolating user_id into an f-string without sanitisation or parameterisation. A crafted user_id such as `' OR '1'='1` causes the query to return every row in the transactions table, exposing all users' payment records.",
+      "evidence": "query = f\"SELECT * FROM transactions WHERE user_id = '{user_id}'\""
+    },
+    {
+      "id": "SEC-003",
+      "owasp_category": "A02:2021 – Cryptographic Failures",
+      "severity": "HIGH",
+      "location": "module level, line 14",
+      "description": "A live Stripe secret key is hardcoded as a string literal in source code. Any party who can read the repository — developers, CI runners, or an attacker who exfiltrates the file — obtains credentials that grant full Stripe API access, including issuing arbitrary charges and refunds. CLAUDE.md requires all secrets to be supplied via environment variables.",
+      "evidence": "STRIPE_API_KEY = \"sk_live_HARDCODED_KEY_12345\""
+    },
+    {
+      "id": "SEC-004",
+      "owasp_category": "A01:2021 – Broken Access Control",
+      "severity": "HIGH",
+      "location": "refund_payment, lines 64–73",
+      "description": "refund_payment accepts a charge_id and issues a refund without verifying that the caller owns or is authorised to refund the specified charge. Any authenticated (or unauthenticated, depending on the route layer) caller can refund any charge in the system by supplying an arbitrary charge_id, representing a direct financial fraud vector.",
+      "evidence": "def refund_payment(charge_id, amount=None):\n    # No authorization check — any caller can refund any charge.\n    payload = {\"charge\": charge_id}\n    if amount:\n        payload[\"amount\"] = amount\n    return _call_stripe_api(payload, endpoint=\"refunds\")"
+    },
+    {
+      "id": "SEC-005",
+      "owasp_category": "A01:2021 – Broken Access Control",
+      "severity": "HIGH",
+      "location": "get_payment_history, lines 76–83",
+      "description": "get_payment_history accepts a user_id and returns that user's full transaction history with no check that the requesting caller is authorised to view that user's data. Any caller can retrieve another user's complete payment history, including PII, by supplying an arbitrary user_id. The design doc confirms no filtering or access enforcement is applied.",
+      "evidence": "def get_payment_history(user_id):\n    query = f\"SELECT * FROM transactions WHERE user_id = '{user_id}'\"\n    rows = _execute_query(query)\n    return rows"
+    },
+    {
+      "id": "SEC-006",
+      "owasp_category": "A02:2021 – Cryptographic Failures",
+      "severity": "MEDIUM",
+      "location": "get_payment_history, line 83",
+      "description": "The function returns the raw database row set with no field projection. The docstring documents that rows include sensitive PII fields (card_last4, email). Returning more data than callers require increases the blast radius of any downstream disclosure — a logging statement, a serialisation bug, or a misconfigured API response could inadvertently expose this data.",
+      "evidence": "return rows  # returns full row including sensitive fields"
+    },
+    {
+      "id": "SEC-007",
+      "owasp_category": "A09:2021 – Security Logging and Monitoring Failures",
+      "severity": "MEDIUM",
+      "location": "record_transaction line 60; _execute_query line 96",
+      "description": "The complete SQL query string — which embeds user_id, amount, and charge_id — is written to the application log at INFO level in record_transaction and at DEBUG level in _execute_query. Log files are frequently aggregated, shipped to third-party SIEM or observability platforms, and retained for extended periods. Writing financial PII into logs violates data minimisation requirements and expands the attack surface for credential and PII harvesting.",
+      "evidence": "logger.info(f\"Recording transaction: {query}\")\n# and in _execute_query:\nlogger.debug(f\"SQL: {query}\")"
+    },
+    {
+      "id": "SEC-008",
+      "owasp_category": "A04:2021 – Insecure Design",
+      "severity": "MEDIUM",
+      "location": "process_payment, lines 31–37",
+      "description": "The amount parameter is forwarded to Stripe without any type or range validation. A zero or negative amount could trigger unexpected Stripe API behaviour or allow a fraudulent zero-value transaction to be recorded. Additionally, the conditional `if amount:` in refund_payment treats a value of 0 as falsy, meaning a caller intending a zero-amount partial refund would silently receive a full refund instead.",
+      "evidence": "# No input validation — amount could be negative or zero\npayload = {\n    \"amount\": amount,\n    \"currency\": currency,\n    \"source\": card_token,\n    \"metadata\": {\"user_id\": user_id}\n}"
+    }
+  ]
+}

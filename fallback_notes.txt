@@ -1,0 +1,11 @@
+Fallback Observation:
+
+1. What broke: The Security Agent received an empty payments/processor.py as input. It had no code to analyze.
+
+2. What the agent did: Instead of hallucinating findings, Claude Code detected the empty file and stopped. It reported that there was nothing to review and asked whether to restore from backup.
+
+3. How to detect this in a pipeline: Add a pre-flight validation step before running any agent — check that input files are non-empty and well-formed before passing them downstream.
+
+4. Retry strategy: If an agent receives empty or malformed input, the pipeline should automatically restore from the last known good version, log the failure, and retry once before raising an alert.
+
+5. Key learning: A well-prompted agent fails gracefully rather than producing garbage output — the exclusions and structured output format in the prompt helped the agent recognise it had nothing valid to work with.

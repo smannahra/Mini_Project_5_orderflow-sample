@@ -1,0 +1,52 @@
+{
+  "findings": [
+    {
+      "id": "SEC-001",
+      "owasp_category": "A02:2021 – Cryptographic Failures",
+      "severity": "HIGH",
+      "location": "module level, line 18",
+      "description": "The SECRET_KEY is hardcoded as a string literal in source code. Any developer or CI system with repository access obtains this key, enabling offline token forgery for any user. CLAUDE.md coding standards explicitly require all secrets to come from environment variables.",
+      "evidence": "SECRET_KEY = \"super_secret_key_do_not_share\""
+    },
+    {
+      "id": "SEC-002",
+      "owasp_category": "A02:2021 – Cryptographic Failures",
+      "severity": "HIGH",
+      "location": "login, line 33",
+      "description": "Passwords are hashed with MD5, which is a fast, cryptographically broken algorithm with no salt. An attacker who obtains the stored hash can recover the plaintext via rainbow tables or GPU brute-force in seconds. A purpose-built slow hash (bcrypt, argon2) with a per-user salt is required.",
+      "evidence": "password_hash = hashlib.md5(password.encode()).hexdigest()"
+    },
+    {
+      "id": "SEC-003",
+      "owasp_category": "A09:2021 – Security Logging and Monitoring Failures",
+      "severity": "HIGH",
+      "location": "login, line 39",
+      "description": "On authentication failure the caller-supplied plaintext password is written to the application log. Any party with log-read access (operators, log aggregators, SIEM pipelines) obtains user credentials, enabling account takeover on any service where the user reuses the password.",
+      "evidence": "logger.warning(f\"Failed login for {username} with password {password}\")"
+    },
+    {
+      "id": "SEC-004",
+      "owasp_category": "A07:2021 – Identification and Authentication Failures",
+      "severity": "HIGH",
+      "location": "_generate_token, lines 82–83",
+      "description": "Session tokens are produced by MD5-hashing a deterministic string of user_id, Unix timestamp, and the hardcoded SECRET_KEY. An attacker who possesses the SECRET_KEY (see SEC-001) and can observe or estimate the creation timestamp (e.g. via the created_at value in the session dict) can reproduce any token offline without interacting with the server.",
+      "evidence": "raw = f\"{user_id}{time.time()}{SECRET_KEY}\"\nreturn hashlib.md5(raw.encode()).hexdigest()"
+    },
+    {
+      "id": "SEC-005",
+      "owasp_category": "A07:2021 – Identification and Authentication Failures",
+      "severity": "MEDIUM",
+      "location": "validate_session, lines 47–52",
+      "description": "Session tokens are never expired. validate_session performs only a dict key lookup with no comparison against the stored created_at timestamp. A stolen or leaked token grants permanent access until the server process restarts. The design doc explicitly documents this gap.",
+      "evidence": "def validate_session(token: str) -> Optional[dict]:\n    \"\"\"\n    Validate a session token.\n    No expiry check — sessions live forever.\n    \"\"\"\n    return _sessions.get(token)"
+    },
+    {
+      "id": "SEC-006",
+      "owasp_category": "A01:2021 – Broken Access Control",
+      "severity": "MEDIUM",
+      "location": "require_auth, lines 63–75",
+      "description": "The require_auth decorator confirms only that a token exists in the session store; it checks neither expiry (compounding SEC-005) nor any scope or role claim. Every authenticated user is implicitly granted access to every require_auth-protected route regardless of privilege level. The function docstring acknowledges this: 'Does not validate token expiry or scope.'",
+      "evidence": "def wrapper(request, *args, **kwargs):\n    token = request.headers.get(\"Authorization\", \"\").replace(\"Bearer \", \"\")\n    session = validate_session(token)\n    if not session:\n        return {\"error\": \"Unauthorized\"}, 401\n    request.user_id = session[\"user_id\"]\n    return fn(request, *args, **kwargs)"
+    }
+  ]
+}

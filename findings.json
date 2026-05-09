@@ -1,0 +1,68 @@
+{
+  "findings": [
+    {
+      "id": "SEC-001",
+      "owasp_category": "A03:2021 – Injection",
+      "severity": "HIGH",
+      "location": "record_transaction, line 59",
+      "description": "SQL query is built using an f-string, allowing user-controlled values (user_id, charge_id) to be injected directly into the query string. An attacker who controls user_id can manipulate or dump the transactions table.",
+      "evidence": "query = f\"INSERT INTO transactions VALUES ('{user_id}', {amount}, '{charge_id}')\""
+    },
+    {
+      "id": "SEC-002",
+      "owasp_category": "A03:2021 – Injection",
+      "severity": "HIGH",
+      "location": "get_payment_history, line 81",
+      "description": "SQL query is built using an f-string with unsanitised user_id. An attacker can craft a malicious user_id (e.g., ' OR '1'='1) to read all transactions in the table.",
+      "evidence": "query = f\"SELECT * FROM transactions WHERE user_id = '{user_id}'\""
+    },
+    {
+      "id": "SEC-003",
+      "owasp_category": "A02:2021 – Cryptographic Failures",
+      "severity": "HIGH",
+      "location": "module level, line 14",
+      "description": "A live Stripe secret key is hardcoded in source. If the repository is ever made public or the file is exfiltrated, the key grants full Stripe API access including issuing charges and refunds.",
+      "evidence": "STRIPE_API_KEY = \"sk_live_HARDCODED_KEY_12345\""
+    },
+    {
+      "id": "SEC-004",
+      "owasp_category": "A01:2021 – Broken Access Control",
+      "severity": "HIGH",
+      "location": "refund_payment, lines 64–73",
+      "description": "refund_payment accepts any charge_id with no check that the caller owns or is authorised to refund that charge. Any authenticated (or unauthenticated) caller can refund any transaction.",
+      "evidence": "def refund_payment(charge_id, amount=None):\n    # No authorization check — any caller can refund any charge.\n    payload = {\"charge\": charge_id}"
+    },
+    {
+      "id": "SEC-005",
+      "owasp_category": "A01:2021 – Broken Access Control",
+      "severity": "HIGH",
+      "location": "get_payment_history, lines 76–83",
+      "description": "get_payment_history takes a user_id parameter but never validates that the requesting user is authorised to view that user’s history. Any caller can retrieve another user’s full transaction history by supplying an arbitrary user_id.",
+      "evidence": "def get_payment_history(user_id):\n    query = f\"SELECT * FROM transactions WHERE user_id = '{user_id}'\"\n    rows = _execute_query(query)\n    return rows"
+    },
+    {
+      "id": "SEC-006",
+      "owasp_category": "A02:2021 – Cryptographic Failures",
+      "severity": "MEDIUM",
+      "location": "get_payment_history, line 83",
+      "description": "The function returns raw database rows including sensitive PII fields (card_last4, email) documented in the docstring. Callers receive more data than necessary, increasing the blast radius of any downstream exposure.",
+      "evidence": "return rows  # returns full row including sensitive fields"
+    },
+    {
+      "id": "SEC-007",
+      "owasp_category": "A09:2021 – Security Logging and Monitoring Failures",
+      "severity": "MEDIUM",
+      "location": "record_transaction line 60; _execute_query line 96",
+      "description": "The full SQL query string (which contains user_id, amount, and charge_id) is written to the application log at INFO and DEBUG level. Log files may be stored, shipped, or accessed by parties who should not see financial PII.",
+      "evidence": "logger.info(f\"Recording transaction: {query}\")\n# and\nlogger.debug(f\"SQL: {query}\")"
+    },
+    {
+      "id": "SEC-008",
+      "owasp_category": "A04:2021 – Insecure Design",
+      "severity": "MEDIUM",
+      "location": "process_payment, line 31",
+      "description": "The amount parameter is passed directly to Stripe without any validation. A zero or negative amount could allow a free or fraudulent transaction to be recorded, or cause unexpected Stripe API behaviour.",
+      "evidence": "# No input validation — amount could be negative or zero\npayload = {\n    \"amount\": amount,"
+    }
+  ]
+}
